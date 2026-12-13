@@ -200,3 +200,19 @@ def test_openai_conversations_keep_their_own_model_session(services):
     assert rows[FIRST_CONVERSATION]["cost_usd"] == pytest.approx(0.00024)
     assert rows["B"]["cost_usd"] == pytest.approx(0.00012)
     assert s.store.spent_usd() == pytest.approx(0.00036)  # one shared budget
+
+
+def test_compaction_settings_follow_the_conversation(services):
+    """A new conversation starts with the current compaction choice; each one keeps its own after that."""
+    s = services
+    first = s.project_id
+
+    async def go():
+        s.runtime.set_compaction_settings({"auto": False, "window_percent": 40})
+        await create_conversation(s, "B")
+        assert (s.runtime.compaction.auto, s.runtime.compaction.window_percent) == (False, 40)
+        s.runtime.set_compaction_settings({"auto": True})
+        await switch_conversation(s, first)
+        assert (s.runtime.compaction.auto, s.runtime.compaction.window_percent) == (False, 40)
+
+    asyncio.run(go())

@@ -35,7 +35,7 @@ import asyncio
 from typing import Any
 
 #: project-state keys a new conversation copies from the one in use (settings, not history)
-INHERITED_STATE = ("openai_model_config", "openai_context_limits")
+INHERITED_STATE = ("openai_model_config", "openai_context_limits", "compaction_settings")
 #: job statuses that keep a conversation in use (the job must end first)
 ACTIVE_JOB_STATUSES = ("queued", "running", "paused", "waiting_human", "parked")
 NAME_MAX = 80

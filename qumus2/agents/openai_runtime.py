@@ -490,6 +490,7 @@ class OpenAIRuntime:
             self.store.update_project_state(gateway.project_id, openai_session_id=self.session_id)
         # Context compaction (agents/compaction.py). _view: the cut applied to
         # every orchestrator request until the session switches at turn end.
+        state = (self._project() or {}).get("state", {})
         self.compaction = compaction.load_settings(self.cfg, state)
         pending = state.get("openai_compaction_pending")
         self._view: dict[str, Any] | None = (

@@ -8,6 +8,8 @@ methods, but every call that changes the lab is a module command:
                              POST /api/command {"action": flow, ...params, "job": {...}}
                              on the module that offers the flow (stations/catalog.py)
     cancel / retry / ...  -> job_cancel / job_retry / ... on the run's module
+    run_molecule(m, a, p) -> put_records, then one molecule-level command (v1 molecule,
+                             qumus-lab L4) on module m, waited for until it ends
     stop_all()            -> POST /api/stop on every module (no lease needed)
 
 Each module is reached through a link (stations/link.py): contract 2 through
@@ -20,6 +22,7 @@ station's /api/records feed.
 
 from __future__ import annotations
 
+import contextlib
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -37,6 +40,10 @@ from qumus2.stations.catalog import CATALOG, FlowCatalog
 from qumus2.stations.link import StationLink, V1Link, open_link
 
 LAB_WIDE_MODULE = "stacking"  # [default] module that serves resume_all / complete_experiment
+#: a molecule's station-side deadline when the station names none (contract v1, or no deadline_s)
+MOLECULE_DEADLINE_S = 3600.0
+#: extra wait on the brain's side beyond the station's deadline (the station ends the command first)
+MOLECULE_SLACK_S = 60.0
 
 
 class ContractJobService:
@@ -103,18 +110,66 @@ class ContractJobService:
         self._leased.add(module)
 
     def _command(self, module: str, action: str, params: dict[str, Any], *,
-                 lease: bool) -> dict[str, Any]:
+                 lease: bool, timeout_s: float | None = None,
+                 deadline_s: float | None = None) -> dict[str, Any]:
         """Send one synchronous module command; return its result data."""
         if lease:
             self._lease(module)
         try:
-            return self.links[module].command(action, params, timeout_s=self.command_timeout_s)
+            return self.links[module].command(
+                action, params, timeout_s=timeout_s or self.command_timeout_s,
+                **({"deadline_s": deadline_s} if deadline_s is not None else {}))
         except BadRequest as e:  # the module refused the parameters
             raise ValueError(str(e)) from e
         except NotFound as e:
             raise KeyError(str(e)) from e
         except Conflict as e:  # busy / locked / lease
             raise ValueError(f"{module} module refused {action}: {e}") from e
+
+    # -- molecules (v1 molecule level, qumus-lab L4) -------------------------------------
+    def _relearn(self, module: str) -> None:
+        with contextlib.suppress(ContractError):
+            self.catalog.learn(module, self.links[module].commands())
+
+    def molecules(self) -> dict[str, dict[str, dict[str, Any]]]:
+        """module -> molecule name -> {summary, params, deadline_s} for the connected modules.
+        A module whose list is not known yet (offline at connect) is asked again."""
+        known = self.catalog.molecules()
+        for module in self.links:
+            if module not in known:
+                self._relearn(module)
+        return {m: v for m, v in self.catalog.molecules().items() if m in self.links}
+
+    def run_molecule(self, module: str, action: str, params: dict[str, Any]) -> dict[str, Any]:
+        """Run one molecule-level command on a module and wait for its end; returns its result data.
+
+        KeyError: no such module or molecule. ValueError: the station refused or the command failed.
+        The station checks the parameters (its describe schema) and its own safety limits."""
+        if module not in self.links:
+            raise KeyError(f"no {module} module is connected")
+        spec = self.catalog.molecule(module, action)
+        if spec is None:
+            self._relearn(module)
+            spec = self.catalog.molecule(module, action)
+        if spec is None:
+            offered = sorted(self.catalog.molecules(module).get(module, {}))
+            raise KeyError(f"the {module} module offers no molecule {action!r}"
+                           + (f"; it offers: {', '.join(offered)}" if offered else
+                              "; it offers no single molecules"))
+        bound = spec.get("deadline_s")
+        deadline = (bound.get("maximum") or bound.get("default") if isinstance(bound, dict) else None) \
+            or MOLECULE_DEADLINE_S
+        self.push()
+        try:
+            data = self._command(module, action, dict(params), lease=True,
+                                 timeout_s=float(deadline) + MOLECULE_SLACK_S,
+                                 deadline_s=float(deadline) if self.links[module].contract == 2 else None)
+        except Exception:
+            with contextlib.suppress(ContractError):
+                self.sync()  # what the station changed before it failed
+            raise
+        self.sync()  # the samples it moved, before the agent reads the ledger
+        return data
 
     # -- JobService (C5) -----------------------------------------------------------
     def submit(self, flow: str, params: dict[str, Any], *, project_id: str | None = None,

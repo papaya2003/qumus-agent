@@ -21,7 +21,11 @@
 
 - **Brain (this repo)** decides *what* to do: plans, flake choice, device design,
   recovery choices. It asks a station for a whole job by name (`search_chip`,
-  `stack_device`, ...) and never sends raw device motion.
+  `stack_device`, ...) and never sends raw device motion. When a person asks for
+  one single step, the hands can also run one v1 molecule a station offers
+  (`load_chip`, `load_stamp`, `pick_up`, ...; describe summary starting "L4",
+  `list_molecules` / `run_molecule`, agents/tools/molecules.py). A molecule has
+  no run record, checks or recovery of its own; the station's SafetyGate applies.
 - **Stations** decide *how*: drivers, named points, SafetyGate limits, closed-loop
   steps, heater timeouts, and stop motion when the brain's lease lapses (3 s;
   the brain renews every second).

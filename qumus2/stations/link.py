@@ -5,6 +5,7 @@ The job service (stations/jobs.py) talks to a module only through a link:
     commands()            the module's command list, for the job catalogue
     lease()               hold the module's control lease (renewed in the background)
     command(a, params)    send one command and wait for its end; returns its result data
+                          (deadline_s: contract 2 bound on the station's side, v1 ignores it)
     stop(wait_s)          stop the module (any client, no lease)
     release()             give the lease back
 
@@ -67,7 +68,8 @@ class StationLink(Protocol):
 
     def commands(self) -> dict[str, CommandSpec]: ...
     def lease(self) -> None: ...
-    def command(self, action: str, params: dict[str, Any], *, timeout_s: float) -> dict[str, Any]: ...
+    def command(self, action: str, params: dict[str, Any], *, timeout_s: float,
+                deadline_s: float | None = None) -> dict[str, Any]: ...
     def stop(self, wait_s: float = 1.0) -> None: ...
     def release(self) -> None: ...
 
@@ -94,7 +96,9 @@ class V1Link:
             raise ValueError(f"the {self.module} module is controlled by someone else: {e}") from e
         self._keeper = self.client.lease_keeper().start()
 
-    def command(self, action: str, params: dict[str, Any], *, timeout_s: float) -> dict[str, Any]:
+    def command(self, action: str, params: dict[str, Any], *, timeout_s: float,
+                deadline_s: float | None = None) -> dict[str, Any]:
+        # contract v1 has no per-command deadline: the station's own limits bound the work
         client = self.client
         receipt = client.command(action, params)
         lc = (receipt.state.raw or {}).get("last_command") or {}
@@ -226,10 +230,11 @@ class V2Link:
             raise ValueError(f"the {self.module} module is controlled by someone else: {e}") from e
         self._stack = stack
 
-    def command(self, action: str, params: dict[str, Any], *, timeout_s: float) -> dict[str, Any]:
+    def command(self, action: str, params: dict[str, Any], *, timeout_s: float,
+                deadline_s: float | None = None) -> dict[str, Any]:
         try:
             with self._errors():
-                record = self.service.run(action, params, timeout_s=timeout_s)
+                record = self.service.run(action, params, deadline_s=deadline_s, timeout_s=timeout_s)
         except CommandFailed as e:
             raise ValueError(f"{action} on {self.module}: {e.message}") from e
         return dict(record.get("data") or {})

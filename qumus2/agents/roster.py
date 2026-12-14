@@ -29,8 +29,8 @@ DESCRIPTIONS = {
     "eyes": "Lab manager. Checks inventory, instrument status and the bench through the "
             "overview camera. Read-only: cannot move anything.",
     "hands": "Processing. Runs hardware flows (exfoliation, chip search, stacking, placing "
-             "chips) through job tools and handles their results. Reactor operations "
-             "belong to Reactor.",
+             "chips) through job tools and handles their results; can also run one "
+             "single v1 molecule step when asked. Reactor operations belong to Reactor.",
     "picker": "Flake selection. Looks at microscope images of candidate flakes and submits a "
               "selection that code validates.",
     "designer": "Device designer. Produces a device layout for the selected flakes and "

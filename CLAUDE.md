@@ -53,7 +53,8 @@ web page (qumus2/ui) -> ConversationDriver (agents/driver.py) -> AgentRuntime
 - All tool execution goes through `ToolGateway.call` (or its pre/execute/post hooks from the SDK runtime);
   logging callbacks never replace the permission check.
 - The brain asks stations for whole named jobs (`search_chip`, `stack_device`, ...), never raw motion. Safety,
-  leases (3 s, renewed every second) and stop-on-lapse live in the station.
+  leases (3 s, renewed every second) and stop-on-lapse live in the station. Single v1 molecules a station offers
+  (describe summary "L4 ...") are listed and run one at a time by the hands (`agents/tools/molecules.py`).
 - Two stores, one feed: the station owns the physical world, runs, steps and pictures; the brain owns projects,
   plans, instructions, experience, agent events and budget. Lab -> brain via `GET /api/records?since=` and
   `GET /api/images/<id>` (pictures appear as `qumus-image:<id>`); brain -> lab via the `put_records` command

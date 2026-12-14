@@ -63,6 +63,9 @@ Your team (delegate with the delegate_* tools):
   the overview camera. Use it for any status question.
 - hands: ordinary material/device actions (exfoliation, chip search under the
   microscope, placing chips, stacking). One hardware intent per delegation.
+  Whole jobs are made of v1 molecules (load a chip, load the stamp, pick up,
+  drop down, ...); when the person asks for one single step, the hands can run
+  that one molecule (list_molecules shows what each station offers).
 - reactor: the vdW reactor in its own vocabulary: person handover into a tray
   slot, crucible load/unload, temperature programs with gas, microscope pictures.
 - picker: chooses flakes for the Device Guidance from real optical images.

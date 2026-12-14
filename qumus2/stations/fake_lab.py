@@ -9,6 +9,10 @@ test chooses. It simulates no physics: use qumus-simlab for that.
         services = build_services(db, stations=lab.stations())
         lab.outcomes["search_chip"] = lambda run, params: {"status": "succeeded", "result": {...}}
 
+Each module also offers a few single molecules (describe summary "L4 ...", `MOLECULES`); they
+finish at once and log to `lab.commands`; `lab.molecule_outcomes[name] = hook(params)` may move
+samples, return result data or raise ValueError (the command then fails).
+
 `FakeLab(contract2=True)` also serves the commands as one contract 2 station (lab-contract's
 labkit, on its own port; needs a lab-contract checkout) and `stations()` points every module's
 `entry:` at it, so the brain commands it through labclient while the record feed, pictures and
@@ -40,6 +44,16 @@ CONTRACT2_PARAMS = ("job", "run_id", "project_id", "summary", "chip_id", "chip_i
                     "instructions", "project")
 
 Outcome = Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]]
+#: single molecules (qumus-lab L4 names) each fake module offers: name -> describe summary
+MOLECULES: dict[str, dict[str, str]] = {
+    "exfoliation": {"load_chip": "L4 (v1 molecule). Chip from a board place onto the exfoliation stage.",
+                    "unload_chip": "L4 (v1 molecule). Chip from the exfoliation stage to a board place."},
+    "stacking": {"load_stamp": "L4 (v1 molecule). Stamp from its slot into the holder.",
+                 "pick_up": "L4 (v1 molecule). Lower the stamp until the flake is picked up."},
+}
+MOLECULE_PARAMS = {"type": "object", "properties": {"place": {"type": "string"},
+                                                    "sample_id": {"type": "string"}},
+                   "additionalProperties": False}
 
 
 class FakeLab:
@@ -63,6 +77,8 @@ class FakeLab:
         self.previews: dict[str, dict[str, Any]] = {}
         #: flow -> hook(run, params) -> {"status", "result", "error", "steps": [...], "samples": [...]}
         self.outcomes: dict[str, Outcome] = {}
+        #: molecule -> hook(params) -> result data (may put_sample; ValueError fails it)
+        self.molecule_outcomes: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {}
         self.services: dict[str, FakeService] = {}
         for module in modules:
             cmds: dict[str, FakeCommand] = {}
@@ -74,6 +90,9 @@ class FakeLab:
                 cmds[name] = FakeCommand(params=OPEN_SCHEMA, motion=False, duration_s=0.0,
                                          any_client=name in ("job_status", "job_cancel", "job_review_waiting"),
                                          run=self._control(name))
+            for name, summary in MOLECULES.get(module, {}).items():
+                cmds[name] = FakeCommand(params=MOLECULE_PARAMS, motion=True, duration_s=0.01,
+                                         run=self._molecule(module, name), extra={"description": summary})
             cmds["put_records"] = FakeCommand(params=OPEN_SCHEMA, any_client=True, motion=False,
                                               duration_s=0.0, run=self._put_records)
             svc = FakeService(module, commands=cmds)
@@ -105,9 +124,11 @@ class FakeLab:
                     except (KeyError, ValueError) as e:
                         raise Failed(str(e)) from e
 
-                s2.add(name, fn, summary=name, motion=job, job=job, lease=not cmd.any_client,
-                       deadline_s=(3600.0, 3600.0) if job else None)
-                s2.commands[name].spec["params"] = {
+                molecule = name in MOLECULES.get(module, {})
+                s2.add(name, fn, summary=(cmd.extra or {}).get("description") or name,
+                       motion=job or molecule, job=job, lease=not cmd.any_client,
+                       deadline_s=(3600.0, 3600.0) if job else (600.0, 1800.0) if molecule else None)
+                s2.commands[name].spec["params"] = MOLECULE_PARAMS if molecule else {
                     "type": "object", "additionalProperties": False,
                     "properties": {p: {} for p in CONTRACT2_PARAMS}}
             station.add(s2)
@@ -223,6 +244,15 @@ class FakeLab:
                 self.set_run(rid, status=outcome.get("status", "succeeded"), result=outcome.get("result"),
                              error=outcome.get("error"))
             return {"run_id": rid}
+        return run
+
+    def _molecule(self, module: str, name: str) -> Callable[[dict[str, Any], Any], dict[str, Any]]:
+        def run(params: dict[str, Any], _svc: Any) -> dict[str, Any]:
+            params.pop("action", None)
+            with self.lock:
+                self.commands.append((module, name, dict(params)))
+                hook = self.molecule_outcomes.get(name)
+                return (hook(dict(params)) if hook else {"done": name}) or {}
         return run
 
     def _control(self, name: str) -> Callable[[dict[str, Any], Any], dict[str, Any]]:

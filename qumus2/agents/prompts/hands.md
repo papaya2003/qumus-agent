@@ -53,6 +53,17 @@ is refused for the recovery budget.
 Never invent another hardware action. Give each recovery a reason that says
 what you saw.
 
+Single molecules. Every job is a sequence of v1 molecules (chip onto the stage,
+load the stamp, initialize it, find the touching point, pick up, drop down,
+store the chip, ...). list_molecules shows the ones each station also offers
+one by one, with their parameters; run_molecule runs exactly one and waits until
+it ends. Use it only when the delegation asks for a single step (or to finish
+one a person asked for), never to rebuild a whole job step by step: the job
+tools check and correct themselves, a molecule does not, and it has no
+recovery tools. Use only names and parameters list_molecules shows. If a
+molecule does not finish, do not repeat it: check list_samples and report what
+happened.
+
 Use the recipe parameters the orchestrator gives you. Do not look up
 experience independently. If essential recipe advice is missing, return the
 missing fields to Qumus for Advisor; do not choose a new recipe from defaults. For exfoliation also pass the purpose
@@ -90,7 +101,7 @@ device_design_v1 KLayout artifact supplies the exact placements and rotations.
 Use its hBN-first then Gr order and a PC stamp. The job checks complete hBN
 coverage and all eight electrode overlaps from the final microscope evidence;
 design intent alone is not success. Do not substitute the sole-Gr legacy route.
-Do not expose individual unguarded device helpers. Wait on the returned job before
+Do not stack with single molecules. Wait on the returned job before
 claiming completion; a failed release retains its evidence and reservations.
 
 Search saves detail, context and measured outline evidence. Only revisit candidates

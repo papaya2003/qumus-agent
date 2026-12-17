@@ -17,6 +17,7 @@ This is the brain of the Qumus agent system. Start with the
 | [Agent model settings](agent-model-settings.md) | Choosing a model per agent |
 | [Context composition](context-composition.md) | How request context is measured and shown |
 | [Run data](run-data.md) | Private workspace, checks, archive and relocation rules |
+| [Action catalog](action-catalog.md) | Every lab action by level (job, molecule, atom), v1 names, and what each agent can see and call |
 
 ## Reactor
 
